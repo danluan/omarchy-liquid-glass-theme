@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # Liquid Glass for Omarchy - installer for everything that lives outside the
-# theme directory: dependencies, the 4 plugins, the theme-set hooks and the
-# shell profile. Idempotent; safe to re-run.
+# theme directory: dependencies, the 5 plugins, the hooks and the shell
+# profile. Idempotent; safe to re-run.
 #
-#   ./install.sh [--dry-run] [--yes] [--with-lua]
+#   ./install.sh [--dry-run] [--yes] [--with-lua] [--with-refraction]
 set -euo pipefail
 
 REPO_URL="https://github.com/danluan/omarchy-liquid-glass-theme.git"
 THEME_NAME="Liquid Glass"
 THEME_DIR="$HOME/.config/omarchy/themes/liquid-glass"
 PLUGINS_DIR="$HOME/.config/omarchy/plugins"
-HOOKS_DIR="$HOME/.config/omarchy/hooks/theme-set.d"
+HOOKS_ROOT="$HOME/.config/omarchy/hooks"
 PROFILES_DIR="$HOME/.config/omarchy/shell-profiles"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -22,16 +22,19 @@ PLUGINS=(
   "danluan.apple-menu|apple-menu-plugin"
   "danluan.app-menu|app-menu-plugin"
   "danluan.control-center|control-center-plugin"
+  "danluan.liquid-glass|liquid-glass-settings-plugin"
 )
 
 DRY=0
 YES=0
 WITH_LUA=0
+WITH_REFRACTION=0
 for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY=1 ;;
     --yes|-y) YES=1 ;;
     --with-lua) WITH_LUA=1 ;;
+    --with-refraction) WITH_REFRACTION=1 ;;
     -h|--help) sed -n '2,8p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) echo "Unknown option: $arg" >&2; exit 2 ;;
   esac
@@ -111,11 +114,13 @@ for entry in "${PLUGINS[@]}"; do
 done
 
 # 4. Hooks and profile --------------------------------------------------------
-say "Installing theme-set hooks"
-run mkdir -p "$HOOKS_DIR" "$PROFILES_DIR"
-for hook in "$HERE"/extras/hooks/theme-set.d/*.sh; do
-  dest="$HOOKS_DIR/$(basename "$hook")"
-  note "$(basename "$hook") -> $dest"
+say "Installing hooks"
+run mkdir -p "$PROFILES_DIR"
+for hook in "$HERE"/extras/hooks/*.d/*.sh; do
+  event="$(basename "$(dirname "$hook")")"   # theme-set.d, post-update.d
+  run mkdir -p "$HOOKS_ROOT/$event"
+  dest="$HOOKS_ROOT/$event/$(basename "$hook")"
+  note "$event/$(basename "$hook") -> $dest"
   run install -m 755 "$hook" "$dest"
 done
 
@@ -141,6 +146,19 @@ if [[ -d $THEME_DIR/.git ]]; then
   fi
 else
   note "OK (theme directory is not a git clone)"
+fi
+
+# Real refraction (experimental): build the hyprglass compositor plugin for
+# this Hyprland. It is only loaded once turned on in the settings panel
+# (Control Center > settings > Refraction); a post-update hook rebuilds it
+# when Hyprland's version changes.
+say "Refraction plugin (hyprglass)"
+if (( WITH_REFRACTION )); then
+  run "$HERE/extras/scripts/build-hyprglass.sh"
+elif [[ -f $HOME/.local/share/liquid-glass/hyprglass.so ]]; then
+  note "Already built: ~/.local/share/liquid-glass/hyprglass.so"
+else
+  note "Skipped. Re-run with --with-refraction to build it (needs git, make, cmake, g++)."
 fi
 
 # 5. Activate -----------------------------------------------------------------

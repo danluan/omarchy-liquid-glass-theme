@@ -7,6 +7,18 @@
 local active_border_color = "rgba(ffffff30)"
 local inactive_border_color = "rgba(ffffff14)"
 
+-- User settings from the Liquid Glass settings panel (danluan.liquid-glass),
+-- generated from ~/.config/omarchy/liquid-glass.json. Missing or broken file:
+-- the stock values below apply.
+local liquid_glass_state = (os.getenv("HOME") or "") .. "/.local/state/liquid-glass/hypr.lua"
+local function liquid_glass_settings()
+  local ok, settings = pcall(dofile, liquid_glass_state)
+  if ok and type(settings) == "table" then
+    return settings
+  end
+  return {}
+end
+
 local function liquid_glass_decoration()
   hl.config({
     general = {
@@ -57,6 +69,11 @@ local function liquid_glass_decoration()
       },
     },
   })
+
+  local settings = liquid_glass_settings()
+  if type(settings.blur) == "table" then
+    pcall(hl.config, { decoration = { blur = settings.blur } })
+  end
 end
 
 liquid_glass_decoration()
@@ -84,6 +101,54 @@ hl.layer_rule({
   blur = true,
   ignore_alpha = 0.1,
 })
+
+-- Menus of the bar (tray, control center, popups) are xdg popups of its
+-- layer: Hyprland blurs them only with blur_popups on that layer.
+hl.layer_rule({
+  match = { namespace = "^omarchy-bar$" },
+  blur = true,
+  blur_popups = true,
+  ignore_alpha = 0.1,
+})
+
+-- Real refraction (experimental): the hyprglass compositor plugin, turned on
+-- from the settings panel. Loaded only when enabled and its .so exists;
+-- hyprglass pauses itself if it was built for another Hyprland version, and
+-- every glassed surface falls back to the blur above.
+--
+-- hl.plugin.load must run on EVERY config pass while the plugin is wanted
+-- (as Omarchy does for hyprbars): a pass that does not ask for a loaded
+-- plugin unloads it, and the next pass would load it again, so skipping the
+-- call once it is loaded made Hyprland load and unload it in a loop until
+-- the session froze.
+--
+-- Escape hatch from a TTY: rm ~/.local/share/liquid-glass/hyprglass.so
+local function liquid_glass_refraction()
+  local r = liquid_glass_settings().refraction
+  if type(r) ~= "table" or r.enabled ~= true or type(r.plugin) ~= "string" then
+    return
+  end
+  local f = io.open(r.plugin, "r")
+  if not f then
+    return
+  end
+  f:close()
+  pcall(hl.plugin.load, r.plugin)
+  local hg = hl.plugin.hyprglass
+  if not hg then
+    return
+  end
+  local look = type(r.look) == "table" and r.look or {}
+  look.enabled = false -- windows keep Hyprland's blur; only the listed layers get glass
+  look.layers = { enabled = true, mask_threshold = 0.1, mask_feather = 0.45 }
+  pcall(hg.config, look)
+  for _, ns in ipairs(type(r.surfaces) == "table" and r.surfaces or {}) do
+    if type(ns) == "string" then
+      pcall(hg.layer, ns, { mask_mode = "alpha" })
+    end
+  end
+end
+liquid_glass_refraction()
 
 -- User looknfeel.lua (rounding) and the Glassy bar toggle (blur) load after
 -- this file; re-apply once the whole config has loaded.

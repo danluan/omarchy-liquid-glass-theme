@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# Removes what install.sh set up outside the theme directory: the two theme-set
-# hooks and the liquid-glass shell profile. Plugins and AUR packages are kept
-# unless --purge is given.
+# Removes what install.sh set up outside the theme directory: the hooks and
+# the liquid-glass shell profile. Plugins, the Liquid Glass settings and the
+# refraction plugin build are kept unless --purge is given; AUR packages are
+# always kept.
 #
 #   ./uninstall.sh [--dry-run] [--yes] [--purge]
 set -euo pipefail
 
-HOOKS_DIR="$HOME/.config/omarchy/hooks/theme-set.d"
+HOOKS_ROOT="$HOME/.config/omarchy/hooks"
 PROFILES_DIR="$HOME/.config/omarchy/shell-profiles"
-PLUGIN_IDS=(danluan.dock danluan.apple-menu danluan.app-menu danluan.control-center)
+PLUGIN_IDS=(danluan.dock danluan.apple-menu danluan.app-menu danluan.control-center danluan.liquid-glass)
 DEFAULT_THEME="Tokyo Night"
 
 DRY=0; YES=0; PURGE=0
@@ -46,7 +47,8 @@ fi
 
 # 2. Hooks and profile
 say "Removing hooks and profile"
-for f in "$HOOKS_DIR/50-liquid-glass-appearance.sh" "$HOOKS_DIR/51-liquid-glass-shell.sh" "$PROFILES_DIR/liquid-glass.json"; do
+for f in "$HOOKS_ROOT/theme-set.d/50-liquid-glass-appearance.sh" "$HOOKS_ROOT/theme-set.d/51-liquid-glass-shell.sh" \
+         "$HOOKS_ROOT/post-update.d/52-liquid-glass-refraction.sh" "$PROFILES_DIR/liquid-glass.json"; do
   if [[ -e $f ]]; then note "rm $f"; run rm -f "$f"; else note "$f not present"; fi
 done
 
@@ -56,6 +58,13 @@ if (( PURGE )); then
   for id in "${PLUGIN_IDS[@]}"; do
     if [[ -d $HOME/.config/omarchy/plugins/$id ]]; then run omarchy plugin remove "$id" --yes; else note "$id not installed"; fi
   done
+  for f in "$HOME/.config/omarchy/liquid-glass.json" "$HOME/.local/state/liquid-glass/hypr.lua"; do
+    if [[ -e $f ]]; then note "rm $f"; run rm -f "$f"; fi
+  done
+  if [[ -d $HOME/.local/share/liquid-glass ]]; then
+    note "rm -r ~/.local/share/liquid-glass (hyprglass build)"
+    run rm -rf "$HOME/.local/share/liquid-glass"
+  fi
   note "AUR packages (whitesur-gtk-theme, whitesur-icon-theme, apple_cursor) were left alone; remove with: yay -Rns <pkg>"
 else
   note "Plugins and AUR packages kept (use --purge to remove the plugins)"
